@@ -1,0 +1,1534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FieldGuard — Geolocation Monitor</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0c10;
+  --surface: #11141c;
+  --surface2: #181d28;
+  --border: #232940;
+  --accent: #00e5ff;
+  --accent2: #7c4dff;
+  --danger: #ff4b6e;
+  --success: #00e676;
+  --warn: #ffab40;
+  --text: #e8ecf4;
+  --muted: #5a6480;
+  --font-head: 'Syne', sans-serif;
+  --font-mono: 'Space Mono', monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font-head)}
+
+/* ── SCREEN SYSTEM ── */
+.screen{display:none;height:100vh;width:100vw;overflow:hidden}
+.screen.active{display:flex}
+
+/* ── LOGIN SCREEN ── */
+#loginScreen{
+  flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 30% 20%, #1a1040 0%, #0a0c10 60%),
+             radial-gradient(ellipse at 80% 80%, #001a2e 0%, transparent 60%);
+  position:relative;overflow:hidden;
+}
+#loginScreen::before{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 39px,var(--border) 40px),
+             repeating-linear-gradient(90deg,transparent,transparent 39px,var(--border) 40px);
+  opacity:.15;
+}
+.login-card{
+  position:relative;z-index:1;background:var(--surface);border:1px solid var(--border);
+  border-radius:16px;padding:48px;width:420px;max-width:92vw;
+  box-shadow:0 0 80px rgba(0,229,255,.06),0 8px 40px rgba(0,0,0,.6);
+}
+.login-logo{
+  display:flex;align-items:center;gap:12px;margin-bottom:36px;
+}
+.logo-icon{
+  width:44px;height:44px;background:var(--accent);border-radius:10px;
+  display:flex;align-items:center;justify-content:center;font-size:22px;
+  box-shadow:0 0 24px rgba(0,229,255,.4);
+}
+.login-logo h1{font-size:24px;font-weight:800;letter-spacing:-.5px}
+.login-logo span{color:var(--accent)}
+.login-tabs{display:flex;gap:4px;background:var(--bg);border-radius:8px;padding:4px;margin-bottom:28px}
+.ltab{flex:1;padding:10px;text-align:center;border-radius:6px;cursor:pointer;font-family:var(--font-mono);font-size:12px;letter-spacing:.05em;color:var(--muted);transition:all .2s}
+.ltab.active{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.field-group{margin-bottom:16px}
+.field-group label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-family:var(--font-mono);letter-spacing:.06em}
+.field-group input{
+  width:100%;padding:12px 16px;background:var(--bg);border:1px solid var(--border);
+  border-radius:8px;color:var(--text);font-family:var(--font-mono);font-size:14px;outline:none;
+  transition:border-color .2s;
+}
+.field-group input:focus{border-color:var(--accent)}
+.btn-primary{
+  width:100%;padding:14px;background:var(--accent);color:#000;font-family:var(--font-head);
+  font-weight:700;font-size:14px;border:none;border-radius:8px;cursor:pointer;
+  letter-spacing:.04em;transition:all .2s;margin-top:8px;
+  box-shadow:0 0 20px rgba(0,229,255,.25);
+}
+.btn-primary:hover{background:#33eeff;box-shadow:0 0 30px rgba(0,229,255,.4)}
+.btn-danger{background:var(--danger);color:#fff;box-shadow:0 0 20px rgba(255,75,110,.2)}
+.btn-danger:hover{background:#ff6b85;box-shadow:0 0 30px rgba(255,75,110,.35)}
+.btn-success{background:var(--success);color:#000;box-shadow:0 0 20px rgba(0,230,118,.2)}
+.btn-success:hover{background:#33eb90}
+.error-msg{background:rgba(255,75,110,.1);border:1px solid rgba(255,75,110,.3);border-radius:6px;padding:10px 14px;font-size:12px;color:var(--danger);margin-top:12px;font-family:var(--font-mono)}
+
+/* ── ADMIN LAYOUT ── */
+#adminScreen{flex-direction:row}
+.admin-sidebar{
+  width:320px;min-width:320px;height:100vh;background:var(--surface);
+  border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;
+}
+.sidebar-header{
+  padding:20px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.sidebar-header h2{font-size:18px;font-weight:800}
+.sidebar-header .logo-dot{
+  width:10px;height:10px;background:var(--accent);border-radius:50%;
+  box-shadow:0 0 10px var(--accent);animation:pulse 2s infinite;
+}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.sidebar-tabs{display:flex;border-bottom:1px solid var(--border)}
+.stab{flex:1;padding:12px;text-align:center;cursor:pointer;font-size:12px;font-family:var(--font-mono);color:var(--muted);transition:all .2s;border-bottom:2px solid transparent}
+.stab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.stab-panel{flex:1;overflow-y:auto;display:none;flex-direction:column}
+.stab-panel.active{display:flex}
+
+/* Zone controls */
+.zone-controls{padding:16px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px}
+.btn-sm{
+  width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:8px;
+  background:var(--surface2);color:var(--text);font-family:var(--font-mono);font-size:12px;
+  cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:8px;
+}
+.btn-sm:hover{border-color:var(--accent);color:var(--accent)}
+.btn-sm.active-zone{border-color:var(--accent);color:var(--accent);background:rgba(0,229,255,.06)}
+.btn-sm.danger-sm{border-color:rgba(255,75,110,.3);color:var(--danger)}
+.btn-sm.danger-sm:hover{border-color:var(--danger);background:rgba(255,75,110,.08)}
+.btn-sm .icon{width:16px;height:16px;font-size:14px;text-align:center}
+
+.zone-list{padding:12px 16px;flex:1;overflow-y:auto}
+.zone-item{
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  padding:12px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;
+}
+.zone-item-name{font-size:13px;font-weight:600}
+.zone-item-meta{font-size:11px;color:var(--muted);font-family:var(--font-mono);margin-top:2px}
+.zone-delete{background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:4px;transition:color .2s}
+.zone-delete:hover{color:var(--danger)}
+
+/* Workers panel */
+.worker-list{padding:12px 16px;overflow-y:auto;flex:1}
+.worker-card{
+  background:var(--surface2);border:1px solid var(--border);border-radius:10px;
+  padding:14px;margin-bottom:10px;position:relative;
+}
+.worker-card-header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.worker-avatar{
+  width:36px;height:36px;border-radius:50%;background:var(--surface);
+  border:2px solid var(--border);overflow:hidden;flex-shrink:0;
+}
+.worker-avatar img{width:100%;height:100%;object-fit:cover}
+.worker-info{flex:1}
+.worker-name{font-size:13px;font-weight:700}
+.worker-status{font-size:11px;font-family:var(--font-mono);margin-top:2px}
+.worker-status.inside{color:var(--success)}
+.worker-status.outside{color:var(--danger)}
+.worker-status.pending{color:var(--warn)}
+.worker-coords{font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-top:4px}
+.status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.dot-green{background:var(--success);box-shadow:0 0 8px var(--success)}
+.dot-red{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+.dot-yellow{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+
+/* Photos panel */
+.photo-list{padding:12px 16px;overflow-y:auto;flex:1}
+.photo-card{
+  background:var(--surface2);border:1px solid var(--border);border-radius:10px;
+  overflow:hidden;margin-bottom:12px;
+}
+.photo-img-wrap{width:100%;height:160px;overflow:hidden;position:relative}
+.photo-img-wrap img{width:100%;height:100%;object-fit:cover}
+.photo-meta{padding:12px}
+.photo-worker{font-size:13px;font-weight:700;margin-bottom:4px}
+.photo-ts{font-size:11px;color:var(--muted);font-family:var(--font-mono)}
+.photo-coords{font-size:10px;color:var(--muted);font-family:var(--font-mono);margin-top:2px}
+.photo-actions{display:flex;gap:8px;margin-top:10px}
+.approve-btn{
+  flex:1;padding:8px;border:1px solid rgba(0,230,118,.4);border-radius:6px;
+  background:rgba(0,230,118,.08);color:var(--success);font-family:var(--font-mono);
+  font-size:11px;cursor:pointer;transition:all .2s;
+}
+.approve-btn:hover{background:rgba(0,230,118,.15)}
+.reject-btn{
+  flex:1;padding:8px;border:1px solid rgba(255,75,110,.4);border-radius:6px;
+  background:rgba(255,75,110,.08);color:var(--danger);font-family:var(--font-mono);
+  font-size:11px;cursor:pointer;transition:all .2s;
+}
+.reject-btn:hover{background:rgba(255,75,110,.15)}
+.badge{
+  display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;
+  font-family:var(--font-mono);font-weight:700;letter-spacing:.05em;
+}
+.badge-pending{background:rgba(255,171,64,.15);color:var(--warn);border:1px solid rgba(255,171,64,.3)}
+.badge-approved{background:rgba(0,230,118,.15);color:var(--success);border:1px solid rgba(0,230,118,.3)}
+.badge-rejected{background:rgba(255,75,110,.15);color:var(--danger);border:1px solid rgba(255,75,110,.3)}
+
+/* Alerts panel */
+.alerts-list{padding:12px 16px;overflow-y:auto;flex:1}
+.alert-item{
+  padding:10px 14px;border-left:3px solid var(--danger);background:rgba(255,75,110,.05);
+  border-radius:0 8px 8px 0;margin-bottom:8px;
+}
+.alert-item.inside-alert{border-left-color:var(--success);background:rgba(0,230,118,.05)}
+.alert-msg{font-size:12px;font-weight:600}
+.alert-ts{font-size:10px;color:var(--muted);font-family:var(--font-mono);margin-top:3px}
+
+/* Admin map area */
+.admin-map-area{flex:1;display:flex;flex-direction:column;position:relative}
+#adminMap{flex:1;z-index:1}
+.map-overlay-controls{
+  position:absolute;top:16px;right:16px;z-index:1000;display:flex;flex-direction:column;gap:8px;
+}
+.map-ctl-btn{
+  padding:10px 18px;border-radius:8px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);font-family:var(--font-mono);font-size:12px;
+  cursor:pointer;transition:all .2s;backdrop-filter:blur(8px);
+  display:flex;align-items:center;gap:8px;
+  box-shadow:0 4px 16px rgba(0,0,0,.5);
+}
+.map-ctl-btn:hover{border-color:var(--accent);color:var(--accent)}
+.map-ctl-btn.tracking{border-color:var(--success);color:var(--success);animation:pulse 2s infinite}
+.map-status-bar{
+  position:absolute;bottom:0;left:0;right:0;
+  background:rgba(17,20,28,.9);backdrop-filter:blur(8px);
+  border-top:1px solid var(--border);padding:10px 20px;
+  display:flex;align-items:center;gap:24px;z-index:1000;font-family:var(--font-mono);font-size:11px;
+}
+.status-item{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.status-item span{color:var(--text)}
+
+/* ── WORKER SCREEN ── */
+#workerScreen{
+  flex-direction:column;align-items:center;justify-content:flex-start;
+  background:radial-gradient(ellipse at 50% 0%, #0d1a14 0%, #0a0c10 60%);
+  overflow-y:auto;
+}
+.worker-ui{width:100%;max-width:480px;padding:24px;display:flex;flex-direction:column;gap:16px}
+.worker-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:16px 20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;
+}
+.worker-header h2{font-size:16px;font-weight:800}
+.worker-id-badge{font-size:11px;font-family:var(--font-mono);color:var(--accent);background:rgba(0,229,255,.08);padding:4px 10px;border-radius:6px;border:1px solid rgba(0,229,255,.2)}
+.w-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
+.w-card h3{font-size:14px;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.w-card h3 span{color:var(--accent)}
+.location-display{
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;
+  font-family:var(--font-mono);font-size:12px;line-height:1.8;
+}
+.loc-row{display:flex;justify-content:space-between;align-items:center}
+.loc-label{color:var(--muted)}
+.loc-val{color:var(--text)}
+.zone-status-badge{
+  margin-top:12px;padding:10px 16px;border-radius:8px;text-align:center;
+  font-family:var(--font-mono);font-size:13px;font-weight:700;
+}
+.zone-status-badge.inside{background:rgba(0,230,118,.1);border:1px solid rgba(0,230,118,.3);color:var(--success)}
+.zone-status-badge.outside{background:rgba(255,75,110,.1);border:1px solid rgba(255,75,110,.3);color:var(--danger)}
+.zone-status-badge.unknown{background:rgba(90,100,128,.1);border:1px solid var(--border);color:var(--muted)}
+
+/* Camera */
+#cameraPreview{
+  width:100%;border-radius:8px;display:none;
+  border:1px solid var(--border);background:#000;
+}
+#captureCanvas{display:none}
+.camera-actions{display:flex;gap:8px;margin-top:12px}
+.cam-btn{
+  flex:1;padding:12px;border-radius:8px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-family:var(--font-mono);font-size:12px;
+  cursor:pointer;transition:all .2s;
+}
+.cam-btn:hover{border-color:var(--accent);color:var(--accent)}
+.cam-btn.shoot{background:var(--accent);color:#000;border-color:var(--accent);font-weight:700}
+.cam-btn.shoot:hover{background:#33eeff}
+.captured-preview{
+  width:100%;border-radius:8px;margin-top:12px;display:none;
+  border:1px solid var(--border);
+}
+
+/* Worker alert banner */
+.w-alert-banner{
+  padding:14px 20px;border-radius:10px;background:rgba(255,75,110,.1);
+  border:1px solid rgba(255,75,110,.3);color:var(--danger);
+  font-family:var(--font-mono);font-size:12px;display:none;
+  animation:shake .4s ease;
+}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.w-alert-banner.show{display:block}
+
+/* Notification toast */
+.toast-container{position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px}
+.toast{
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:14px 18px;min-width:280px;max-width:340px;font-size:13px;
+  box-shadow:0 8px 32px rgba(0,0,0,.5);
+  animation:slideIn .3s ease;position:relative;overflow:hidden;
+}
+.toast::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
+.toast.info::before{background:var(--accent)}
+.toast.danger::before{background:var(--danger)}
+.toast.success::before{background:var(--success)}
+.toast.warn::before{background:var(--warn)}
+.toast-title{font-weight:700;margin-bottom:3px}
+.toast-body{font-size:11px;color:var(--muted);font-family:var(--font-mono)}
+@keyframes slideIn{from{transform:translateX(110%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes fadeOut{from{opacity:1}to{opacity:0;transform:translateX(110%)}}
+
+/* Map popup override */
+.leaflet-popup-content-wrapper{
+  background:var(--surface)!important;border:1px solid var(--border)!important;
+  border-radius:10px!important;color:var(--text)!important;font-family:var(--font-head)!important;
+  box-shadow:0 8px 32px rgba(0,0,0,.6)!important;
+}
+.leaflet-popup-tip{background:var(--surface)!important}
+
+/* Empty states */
+.empty-state{padding:32px 16px;text-align:center;color:var(--muted);font-size:13px}
+.empty-state .es-icon{font-size:36px;margin-bottom:8px;opacity:.3}
+
+.map-ctl-btn.clear-all-btn{
+  border-color:rgba(255,75,110,.4);color:var(--danger);
+  background:rgba(255,75,110,.06);
+}
+.map-ctl-btn.clear-all-btn:hover{
+  border-color:var(--danger);background:rgba(255,75,110,.14);
+  box-shadow:0 0 20px rgba(255,75,110,.25);
+}
+.panel-clear-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 16px;border-bottom:1px solid var(--border);
+  background:var(--surface2);
+}
+.panel-clear-label{font-size:11px;color:var(--muted);font-family:var(--font-mono)}
+.panel-clear-btn{
+  padding:5px 12px;border-radius:6px;border:1px solid rgba(255,75,110,.3);
+  background:rgba(255,75,110,.08);color:var(--danger);font-family:var(--font-mono);
+  font-size:11px;cursor:pointer;transition:all .2s;
+}
+.panel-clear-btn:hover{background:rgba(255,75,110,.18);border-color:var(--danger)}
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);
+  z-index:9999;display:none;align-items:center;justify-content:center;
+}
+.modal-overlay.show{display:flex}
+.modal-box{
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;
+  padding:36px 32px;width:380px;max-width:92vw;
+  box-shadow:0 0 60px rgba(255,75,110,.12),0 16px 48px rgba(0,0,0,.7);
+  animation:modalIn .2s ease;
+}
+@keyframes modalIn{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-icon{font-size:40px;text-align:center;margin-bottom:16px}
+.modal-title{font-size:18px;font-weight:800;text-align:center;margin-bottom:8px}
+.modal-body{font-size:13px;color:var(--muted);text-align:center;line-height:1.6;font-family:var(--font-mono);margin-bottom:20px}
+.modal-actions{display:flex;gap:10px}
+.modal-cancel{
+  flex:1;padding:12px;border-radius:8px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-family:var(--font-head);
+  font-size:13px;font-weight:700;cursor:pointer;transition:all .2s;
+}
+.modal-cancel:hover{border-color:var(--muted)}
+.modal-confirm{
+  flex:1;padding:12px;border-radius:8px;border:none;
+  background:var(--danger);color:#fff;font-family:var(--font-head);
+  font-size:13px;font-weight:700;cursor:pointer;transition:all .2s;
+  box-shadow:0 0 20px rgba(255,75,110,.3);
+}
+.modal-confirm:hover{background:#ff6b85;box-shadow:0 0 30px rgba(255,75,110,.45)}
+.modal-checklist{
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:12px 16px;margin-bottom:20px;
+}
+.modal-check-item{
+  display:flex;align-items:center;gap:10px;padding:5px 0;
+  font-family:var(--font-mono);font-size:11px;color:var(--muted);
+  border-bottom:1px solid var(--border);
+}
+.modal-check-item:last-child{border-bottom:none}
+.modal-check-item .ck{color:var(--danger);font-size:13px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+.drawing-hint{
+  position:absolute;bottom:60px;left:50%;transform:translateX(-50%);z-index:1000;
+  background:var(--surface);border:1px solid var(--accent);border-radius:8px;
+  padding:10px 20px;font-family:var(--font-mono);font-size:12px;color:var(--accent);
+  pointer-events:none;display:none;
+}
+.drawing-hint.show{display:block}
+
+/* Tracking counter chips */
+.counter-chips{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.chip{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 8px;text-align:center}
+.chip-val{font-size:20px;font-weight:800;line-height:1}
+.chip-label{font-size:10px;color:var(--muted);font-family:var(--font-mono);margin-top:3px}
+.chip.green .chip-val{color:var(--success)}
+.chip.red .chip-val{color:var(--danger)}
+.chip.yellow .chip-val{color:var(--warn)}
+
+.logout-btn{
+  padding:6px 12px;background:none;border:1px solid var(--border);border-radius:6px;
+  color:var(--muted);font-family:var(--font-mono);font-size:11px;cursor:pointer;transition:all .2s;
+}
+.logout-btn:hover{border-color:var(--danger);color:var(--danger)}
+
+/* ── CLEAR ALL DATA BUTTON ── */
+.nuke-btn{
+  width:calc(100% - 32px);margin:10px 16px 0;
+  padding:11px 14px;border-radius:8px;
+  border:1px solid rgba(255,75,110,.45);
+  background:rgba(255,75,110,.07);
+  color:var(--danger);font-family:var(--font-mono);font-size:11px;
+  cursor:pointer;transition:all .25s;
+  display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;
+  letter-spacing:.04em;
+}
+.nuke-btn:hover{background:rgba(255,75,110,.18);border-color:var(--danger);box-shadow:0 0 18px rgba(255,75,110,.2)}
+
+/* ── PANEL CLEAR ROW ── */
+.panel-clear-row{
+  padding:8px 16px;border-bottom:1px solid var(--border);
+  display:flex;gap:8px;align-items:center;
+}
+.panel-clear-btn{
+  padding:6px 12px;border-radius:6px;border:1px solid rgba(255,75,110,.35);
+  background:rgba(255,75,110,.06);color:var(--danger);
+  font-family:var(--font-mono);font-size:10px;cursor:pointer;transition:all .2s;
+  display:flex;align-items:center;gap:5px;font-weight:700;
+}
+.panel-clear-btn:hover{background:rgba(255,75,110,.15);border-color:var(--danger)}
+.panel-clear-label{font-size:11px;color:var(--muted);font-family:var(--font-mono);flex:1}
+
+/* ── CONFIRM MODAL ── */
+.modal-overlay{
+  position:fixed;inset:0;z-index:9998;
+  background:rgba(0,0,0,.75);backdrop-filter:blur(6px);
+  display:none;align-items:center;justify-content:center;
+}
+.modal-overlay.show{display:flex}
+.modal-box{
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;
+  padding:36px 32px;width:380px;max-width:92vw;
+  box-shadow:0 0 60px rgba(255,75,110,.12),0 16px 48px rgba(0,0,0,.7);
+  animation:modalIn .2s ease;
+}
+@keyframes modalIn{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-icon{font-size:40px;text-align:center;margin-bottom:16px}
+.modal-title{font-size:18px;font-weight:800;text-align:center;margin-bottom:8px}
+.modal-body{font-size:13px;color:var(--muted);text-align:center;line-height:1.6;font-family:var(--font-mono);margin-bottom:28px}
+.modal-actions{display:flex;gap:10px}
+.modal-cancel{
+  flex:1;padding:12px;border-radius:8px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);font-family:var(--font-head);
+  font-size:13px;font-weight:700;cursor:pointer;transition:all .2s;
+}
+.modal-cancel:hover{border-color:var(--muted)}
+.modal-confirm{
+  flex:1;padding:12px;border-radius:8px;border:none;
+  background:var(--danger);color:#fff;font-family:var(--font-head);
+  font-size:13px;font-weight:700;cursor:pointer;transition:all .2s;
+  box-shadow:0 0 20px rgba(255,75,110,.3);
+}
+.modal-confirm:hover{background:#ff6b85;box-shadow:0 0 30px rgba(255,75,110,.45)}
+.modal-checklist{
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:12px 16px;margin-bottom:20px;
+}
+.modal-check-item{
+  display:flex;align-items:center;gap:10px;padding:5px 0;
+  font-family:var(--font-mono);font-size:11px;color:var(--muted);
+  border-bottom:1px solid var(--border);
+}
+.modal-check-item:last-child{border-bottom:none}
+.modal-check-item .ck{color:var(--danger);font-size:13px}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════ LOGIN SCREEN -->
+<div id="loginScreen" class="screen active">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="logo-icon">📡</div>
+      <h1>Field<span>Guard</span></h1>
+    </div>
+    <div class="login-tabs">
+      <div class="ltab active" onclick="switchLoginTab('admin')">⚙ Admin</div>
+      <div class="ltab" onclick="switchLoginTab('worker')">👷 Field Worker</div>
+    </div>
+    <!-- Admin Login -->
+    <div id="adminLoginForm">
+      <div class="field-group">
+        <label>USERNAME</label>
+        <input type="text" id="adminUser" placeholder="admin" value="admin">
+      </div>
+      <div class="field-group">
+        <label>PASSWORD</label>
+        <input type="password" id="adminPass" placeholder="••••••••" value="admin123">
+      </div>
+      <button class="btn-primary" onclick="adminLogin()">Access Dashboard →</button>
+      <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:12px;font-family:var(--font-mono)">Default: admin / admin123</div>
+    </div>
+    <!-- Worker Login -->
+    <div id="workerLoginForm" style="display:none">
+      <div class="field-group">
+        <label>YOUR NAME</label>
+        <input type="text" id="workerName" placeholder="Enter your full name">
+      </div>
+      <div class="field-group">
+        <label>WORKER ID (optional)</label>
+        <input type="text" id="workerId" placeholder="e.g. WRK-001">
+      </div>
+      <button class="btn-primary" onclick="workerLogin()">Start Field Session →</button>
+    </div>
+    <div id="loginError" class="error-msg" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ ADMIN SCREEN -->
+<div id="adminScreen" class="screen">
+  <!-- Sidebar -->
+  <div class="admin-sidebar">
+    <div class="sidebar-header">
+      <h2>📡 FieldGuard</h2>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="logo-dot" id="trackingDot" style="background:var(--muted);box-shadow:none"></div>
+        <button class="logout-btn" onclick="logout()">Logout</button>
+      </div>
+    </div>
+    <div class="counter-chips">
+      <div class="chip"><div class="chip-val" id="chipTotal">0</div><div class="chip-label">WORKERS</div></div>
+      <div class="chip green"><div class="chip-val" id="chipInside">0</div><div class="chip-label">INSIDE</div></div>
+      <div class="chip red"><div class="chip-val" id="chipOutside">0</div><div class="chip-label">OUTSIDE</div></div>
+      <div class="chip yellow"><div class="chip-val" id="chipPending">0</div><div class="chip-label">PENDING</div></div>
+    </div>
+    <button class="nuke-btn" onclick="confirmNukeAll()">🗑 Clear ALL Data & Photos</button>
+    <div class="sidebar-tabs">
+      <div class="stab active" onclick="switchSTab('zones',this)">Zones</div>
+      <div class="stab" onclick="switchSTab('workers',this)">Workers</div>
+      <div class="stab" onclick="switchSTab('photos',this)">Photos</div>
+      <div class="stab" onclick="switchSTab('alerts',this)">Alerts</div>
+    </div>
+    <!-- Zones -->
+    <div class="stab-panel active" id="sp-zones">
+      <div class="zone-controls">
+        <button class="btn-sm" id="drawZoneBtn" onclick="toggleZoneDrawing()">
+          <span class="icon">✏️</span> Create Zone
+        </button>
+        <button class="btn-sm" onclick="finishZone()">
+          <span class="icon">✅</span> Finish Zone
+        </button>
+        <button class="btn-sm danger-sm" onclick="clearAllZones()">
+          <span class="icon">🗑️</span> Clear All Zones
+        </button>
+      </div>
+      <div class="zone-list" id="zoneList"><div class="empty-state"><div class="es-icon">🗺</div>No zones yet.<br>Click "Create Zone" and click the map.</div></div>
+    </div>
+    <!-- Workers -->
+    <div class="stab-panel" id="sp-workers">
+      <div class="panel-clear-row">
+        <span class="panel-clear-label">All registered workers</span>
+        <button class="panel-clear-btn" onclick="confirmClear('workers')">🗑 Clear Workers</button>
+      </div>
+      <div class="worker-list" id="workerList"><div class="empty-state"><div class="es-icon">👷</div>No workers active yet.</div></div>
+    </div>
+    <!-- Photos -->
+    <div class="stab-panel" id="sp-photos">
+      <div class="panel-clear-row">
+        <span class="panel-clear-label">All submitted photos</span>
+        <button class="panel-clear-btn" onclick="confirmClear('photos')">🗑 Clear Photos</button>
+      </div>
+      <div class="photo-list" id="photoList"><div class="empty-state"><div class="es-icon">📷</div>No photos submitted yet.</div></div>
+    </div>
+    <!-- Alerts -->
+    <div class="stab-panel" id="sp-alerts">
+      <div class="panel-clear-row">
+        <span class="panel-clear-label">All system alerts</span>
+        <button class="panel-clear-btn" onclick="confirmClear('alerts')">🗑 Clear Alerts</button>
+      </div>
+      <div class="alerts-list" id="alertsList"><div class="empty-state"><div class="es-icon">🔔</div>No alerts yet.</div></div>
+    </div>
+  </div>
+  <!-- Map -->
+  <div class="admin-map-area">
+    <div id="adminMap"></div>
+    <div class="map-overlay-controls">
+      <button class="map-ctl-btn" id="startTrackBtn" onclick="startAdminTracking()">▶ Start Tracking</button>
+      <button class="map-ctl-btn" onclick="stopAdminTracking()">⏹ Stop Tracking</button>
+      <button class="map-ctl-btn" onclick="clearAdminMap()">🗺 Clear Map</button>
+      <button class="map-ctl-btn clear-all-btn" onclick="confirmClear('all')">🗑 Clear All Data</button>
+    </div>
+    <div class="drawing-hint" id="drawingHint">Click to add points → Click first point or "Finish Zone" to close</div>
+    <div class="map-status-bar">
+      <div class="status-item">🕐 <span id="adminClock">--:--:--</span></div>
+      <div class="status-item">📍 Zones: <span id="zoneCount">0</span></div>
+      <div class="status-item">👷 Active: <span id="activeCount">0</span></div>
+      <div class="status-item" id="trackingStatus" style="color:var(--muted)">⏸ Not tracking</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ WORKER SCREEN -->
+<div id="workerScreen" class="screen">
+  <div class="worker-ui">
+    <div class="worker-header">
+      <div>
+        <h2 id="wkNameDisplay">Field Worker</h2>
+        <div style="font-size:11px;color:var(--muted);font-family:var(--font-mono);margin-top:2px">Live tracking session</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="worker-id-badge" id="wkIdBadge">ID: —</div>
+        <button class="logout-btn" onclick="logout()">Exit</button>
+      </div>
+    </div>
+
+    <!-- Alert banner -->
+    <div class="w-alert-banner" id="wkAlertBanner">⚠️ You are OUTSIDE the designated zone! Please return immediately.</div>
+
+    <!-- Photo upload status -->
+    <div class="w-card" id="photoStatusCard" style="display:none">
+      <h3><span>📸</span> Photo Status</h3>
+      <div id="photoStatusInfo" style="font-family:var(--font-mono);font-size:12px;color:var(--muted)">Waiting for admin approval…</div>
+    </div>
+
+    <!-- Camera -->
+    <div class="w-card" id="cameraCard">
+      <h3><span>📷</span> Capture & Submit Photo</h3>
+      <video id="cameraPreview" autoplay playsinline></video>
+      <canvas id="captureCanvas"></canvas>
+      <img id="capturedPreview" class="captured-preview">
+      <div class="camera-actions">
+        <button class="cam-btn" onclick="openCamera()">📷 Open Camera</button>
+        <button class="cam-btn shoot" id="shootBtn" onclick="capturePhoto()" style="display:none">⚡ Capture</button>
+        <button class="cam-btn" id="sendPhotoBtn" onclick="sendPhotoToAdmin()" style="display:none">📤 Send to Admin</button>
+      </div>
+    </div>
+
+    <!-- Location -->
+    <div class="w-card">
+      <h3><span>📍</span> Live Location</h3>
+      <div class="location-display">
+        <div class="loc-row"><span class="loc-label">Latitude</span><span class="loc-val" id="wkLat">—</span></div>
+        <div class="loc-row"><span class="loc-label">Longitude</span><span class="loc-val" id="wkLng">—</span></div>
+        <div class="loc-row"><span class="loc-label">Accuracy</span><span class="loc-val" id="wkAcc">—</span></div>
+        <div class="loc-row"><span class="loc-label">Last Update</span><span class="loc-val" id="wkTime">—</span></div>
+      </div>
+      <div class="zone-status-badge unknown" id="wkZoneStatus">⏳ Waiting for location…</div>
+    </div>
+
+    <!-- Worker map -->
+    <div class="w-card" style="padding:0;overflow:hidden">
+      <div id="workerMap" style="height:240px;border-radius:12px"></div>
+    </div>
+
+    <!-- Log -->
+    <div class="w-card">
+      <h3><span>📋</span> Activity Log</h3>
+      <div id="wkLog" style="max-height:180px;overflow-y:auto;font-family:var(--font-mono);font-size:11px;line-height:1.8"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ CONFIRM MODAL -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal-box">
+    <div class="modal-icon" id="modalIcon">🗑️</div>
+    <div class="modal-title" id="modalTitle">Confirm Delete</div>
+    <div class="modal-body" id="modalBody">This action cannot be undone.</div>
+    <div class="modal-checklist" id="modalChecklist"></div>
+    <div class="modal-actions">
+      <button class="modal-cancel" onclick="closeModal()">Cancel</button>
+      <button class="modal-confirm" id="modalConfirmBtn" onclick="executeClear()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast notifications -->
+<div class="toast-container" id="toastContainer"></div>
+
+
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  FIELDGUARD — Complete Geolocation Monitoring System
+//  Database: IndexedDB  |  Maps: Leaflet.js
+// ═══════════════════════════════════════════════════════════════
+
+// ── DATABASE SETUP ──────────────────────────────────────────────
+const DB_NAME = 'FieldGuardDB', DB_VER = 1;
+let db;
+
+function initDB(){
+  return new Promise((res,rej)=>{
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e=>{
+      const d = e.target.result;
+      if(!d.objectStoreNames.contains('zones'))
+        d.createObjectStore('zones',{keyPath:'id',autoIncrement:true});
+      if(!d.objectStoreNames.contains('users'))
+        d.createObjectStore('users',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('locationLogs')){
+        const ls = d.createObjectStore('locationLogs',{keyPath:'id',autoIncrement:true});
+        ls.createIndex('userId','userId',{unique:false});
+      }
+      if(!d.objectStoreNames.contains('alerts')){
+        const as = d.createObjectStore('alerts',{keyPath:'id',autoIncrement:true});
+        as.createIndex('userId','userId',{unique:false});
+      }
+      if(!d.objectStoreNames.contains('photos')){
+        const ps = d.createObjectStore('photos',{keyPath:'id',autoIncrement:true});
+        ps.createIndex('userId','userId',{unique:false});
+      }
+    };
+    req.onsuccess = e=>{db=e.target.result; res(db)};
+    req.onerror = e=>rej(e);
+  });
+}
+
+// Generic DB helpers
+function dbAdd(store, data){ return new Promise((res,rej)=>{ const tx=db.transaction(store,'readwrite'); const req=tx.objectStore(store).add(data); req.onsuccess=()=>res(req.result); req.onerror=()=>rej(req.error); }); }
+function dbPut(store, data){ return new Promise((res,rej)=>{ const tx=db.transaction(store,'readwrite'); const req=tx.objectStore(store).put(data); req.onsuccess=()=>res(req.result); req.onerror=()=>rej(req.error); }); }
+function dbGet(store, key){ return new Promise((res,rej)=>{ const tx=db.transaction(store,'readonly'); const req=tx.objectStore(store).get(key); req.onsuccess=()=>res(req.result); req.onerror=()=>rej(req.error); }); }
+function dbGetAll(store){ return new Promise((res,rej)=>{ const tx=db.transaction(store,'readonly'); const req=tx.objectStore(store).getAll(); req.onsuccess=()=>res(req.result); req.onerror=()=>rej(req.error); }); }
+function dbDelete(store, key){ return new Promise((res,rej)=>{ const tx=db.transaction(store,'readwrite'); const req=tx.objectStore(store).delete(key); req.onsuccess=()=>res(); req.onerror=()=>rej(req.error); }); }
+function dbClear(store){ return new Promise((res,rej)=>{ const tx=db.transaction(store,'readwrite'); const req=tx.objectStore(store).clear(); req.onsuccess=()=>res(); req.onerror=()=>rej(req.error); }); }
+
+// ── APP STATE ────────────────────────────────────────────────────
+let currentRole = null; // 'admin' | 'worker'
+let currentUser = null;
+
+// Admin state
+let adminMap, isDrawingZone=false, currentPolyPoints=[], currentPolyline=null;
+let drawnZones=[], adminZoneLayers=[], workerMarkers={};
+let isTracking=false, trackingInterval=null, alertInterval=null, backendInterval=null;
+
+// Worker state
+let workerMap, workerMarker=null, workerWatchId=null;
+let workerLat=null, workerLng=null, workerStream=null;
+let capturedImageData=null, workerAlertInterval=null;
+let workerApproved=false;
+
+// In-memory worker registry (shared between admin & worker via IndexedDB)
+let activeWorkers = {}; // { [userId]: {name, lat, lng, status, lastUpdate, photoStatus} }
+
+// ── LOGIN ────────────────────────────────────────────────────────
+function switchLoginTab(tab){
+  document.querySelectorAll('.ltab').forEach((t,i)=>t.classList.toggle('active',i===(tab==='admin'?0:1)));
+  document.getElementById('adminLoginForm').style.display = tab==='admin'?'block':'none';
+  document.getElementById('workerLoginForm').style.display = tab==='worker'?'block':'none';
+}
+
+function adminLogin(){
+  const u=document.getElementById('adminUser').value.trim();
+  const p=document.getElementById('adminPass').value.trim();
+  if(u==='admin'&&p==='admin123'){ currentRole='admin'; showScreen('adminScreen'); initAdminDashboard(); }
+  else showError('Invalid credentials. Use admin / admin123');
+}
+
+async function workerLogin(){
+  const name=document.getElementById('workerName').value.trim();
+  const wid=document.getElementById('workerId').value.trim()||'WRK-'+Date.now().toString(36).toUpperCase();
+  if(!name){ showError('Please enter your name'); return; }
+  currentUser = { id: wid, name, photoStatus:'pending', createdAt: new Date().toISOString() };
+  await dbPut('users', currentUser);
+  currentRole='worker';
+  showScreen('workerScreen');
+  initWorkerDashboard();
+}
+
+function showError(msg){ const el=document.getElementById('loginError'); el.textContent=msg; el.style.display='block'; }
+
+function logout(){
+  if(workerWatchId) navigator.geolocation.clearWatch(workerWatchId);
+  if(workerStream){ workerStream.getTracks().forEach(t=>t.stop()); workerStream=null; }
+  clearInterval(trackingInterval); clearInterval(alertInterval); clearInterval(backendInterval);
+  clearInterval(workerAlertInterval);
+  currentRole=null; currentUser=null; workerApproved=false;
+  // Reset maps
+  if(adminMap){ adminMap.remove(); adminMap=null; }
+  if(workerMap){ workerMap.remove(); workerMap=null; }
+  showScreen('loginScreen');
+  showToast('Logged out','Session ended','info');
+}
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ── TOAST NOTIFICATIONS ──────────────────────────────────────────
+function showToast(title,body,type='info',duration=4000){
+  const c=document.getElementById('toastContainer');
+  const t=document.createElement('div');
+  t.className=`toast ${type}`;
+  t.innerHTML=`<div class="toast-title">${title}</div><div class="toast-body">${body}</div>`;
+  c.appendChild(t);
+  setTimeout(()=>{ t.style.animation='fadeOut .3s ease forwards'; setTimeout(()=>t.remove(),300); }, duration);
+}
+
+// ── ADMIN DASHBOARD ──────────────────────────────────────────────
+async function initAdminDashboard(){
+  // Init map
+  await new Promise(r=>setTimeout(r,100));
+  adminMap = L.map('adminMap',{zoomControl:true}).setView([28.6139,77.2090],13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap contributors',
+    maxZoom:19
+  }).addTo(adminMap);
+
+  // Style the map dark
+  document.getElementById('adminMap').style.filter='invert(90%) hue-rotate(180deg)';
+  adminMap.on('click', onAdminMapClick);
+
+  // Load saved zones
+  drawnZones = await dbGetAll('zones');
+  drawnZones.forEach(z=>drawZoneOnMap(z));
+  updateZoneList();
+  updateZoneCount();
+
+  // Clock
+  setInterval(()=>{ document.getElementById('adminClock').textContent=new Date().toLocaleTimeString(); },1000);
+
+  // Refresh worker data from DB every 1s for near-real-time map updates
+  setInterval(refreshAdminWorkerData, 1000);
+
+  showToast('Admin Dashboard','Welcome back, Admin!','success');
+}
+
+function switchSTab(tab,el){
+  document.querySelectorAll('.stab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.stab-panel').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('sp-'+tab).classList.add('active');
+}
+
+// ── ZONE DRAWING ─────────────────────────────────────────────────
+function toggleZoneDrawing(){
+  isDrawingZone=!isDrawingZone;
+  currentPolyPoints=[];
+  if(currentPolyline){ adminMap.removeLayer(currentPolyline); currentPolyline=null; }
+  const btn=document.getElementById('drawZoneBtn');
+  const hint=document.getElementById('drawingHint');
+  btn.classList.toggle('active-zone',isDrawingZone);
+  hint.classList.toggle('show',isDrawingZone);
+  adminMap.getContainer().style.cursor = isDrawingZone?'crosshair':'';
+  if(!isDrawingZone) showToast('Drawing cancelled','Zone drawing cancelled','warn');
+}
+
+function onAdminMapClick(e){
+  if(!isDrawingZone) return;
+  currentPolyPoints.push([e.latlng.lat, e.latlng.lng]);
+  if(currentPolyline) adminMap.removeLayer(currentPolyline);
+  if(currentPolyPoints.length>=2){
+    currentPolyline = L.polyline(currentPolyPoints,{color:'#00e5ff',weight:2,dashArray:'6,4'}).addTo(adminMap);
+  }
+  // Draw closing line if 3+ points
+  if(currentPolyPoints.length>=3){
+    if(currentPolyline) adminMap.removeLayer(currentPolyline);
+    currentPolyline = L.polygon(currentPolyPoints,{color:'#00e5ff',weight:2,fillOpacity:.1,dashArray:'6,4'}).addTo(adminMap);
+  }
+  // Auto-close on first point click (within 20px)
+  if(currentPolyPoints.length>3){
+    const first=adminMap.latLngToContainerPoint(L.latLng(currentPolyPoints[0]));
+    const cur=adminMap.latLngToContainerPoint(e.latlng);
+    const dist=Math.hypot(first.x-cur.x,first.y-cur.y);
+    if(dist<20) finishZone();
+  }
+}
+
+async function finishZone(){
+  if(currentPolyPoints.length<3){ showToast('Too few points','Need at least 3 points for a zone','warn'); return; }
+  const zoneName=`Zone ${drawnZones.length+1}`;
+  const zone={ name:zoneName, coordinates:currentPolyPoints, createdAt:new Date().toISOString() };
+  const id = await dbAdd('zones', zone);
+  zone.id=id;
+  drawnZones.push(zone);
+  drawZoneOnMap(zone);
+  // Reset drawing
+  if(currentPolyline){ adminMap.removeLayer(currentPolyline); currentPolyline=null; }
+  currentPolyPoints=[];
+  isDrawingZone=false;
+  document.getElementById('drawZoneBtn').classList.remove('active-zone');
+  document.getElementById('drawingHint').classList.remove('show');
+  adminMap.getContainer().style.cursor='';
+  updateZoneList(); updateZoneCount();
+  showToast('Zone Created',`"${zoneName}" has been saved`,'success');
+}
+
+function drawZoneOnMap(zone){
+  const poly = L.polygon(zone.coordinates,{
+    color:'#00e5ff', weight:2, fillColor:'#00e5ff', fillOpacity:.08
+  }).addTo(adminMap);
+  poly.bindPopup(`<b>${zone.name}</b><br><small style="color:#5a6480">${new Date(zone.createdAt).toLocaleString()}</small>`);
+  adminZoneLayers.push({id:zone.id, layer:poly});
+}
+
+function updateZoneList(){
+  const el=document.getElementById('zoneList');
+  if(!drawnZones.length){ el.innerHTML='<div class="empty-state"><div class="es-icon">🗺</div>No zones yet.<br>Click "Create Zone" and click the map.</div>'; return; }
+  el.innerHTML=drawnZones.map(z=>`
+    <div class="zone-item">
+      <div>
+        <div class="zone-item-name">📍 ${z.name}</div>
+        <div class="zone-item-meta">${z.coordinates.length} points · ${new Date(z.createdAt).toLocaleDateString()}</div>
+      </div>
+      <button class="zone-delete" onclick="deleteZone(${z.id})" title="Delete zone">✕</button>
+    </div>`).join('');
+}
+
+async function deleteZone(id){
+  await dbDelete('zones',id);
+  drawnZones=drawnZones.filter(z=>z.id!==id);
+  const li=adminZoneLayers.find(l=>l.id===id);
+  if(li){ adminMap.removeLayer(li.layer); adminZoneLayers=adminZoneLayers.filter(l=>l.id!==id); }
+  updateZoneList(); updateZoneCount();
+  showToast('Zone Deleted','Zone has been removed','warn');
+}
+
+async function clearAllZones(){
+  await dbClear('zones');
+  drawnZones=[];
+  adminZoneLayers.forEach(l=>adminMap.removeLayer(l.layer));
+  adminZoneLayers=[];
+  if(currentPolyline){ adminMap.removeLayer(currentPolyline); currentPolyline=null; }
+  currentPolyPoints=[];
+  updateZoneList(); updateZoneCount();
+  showToast('Cleared','All zones removed','warn');
+}
+
+function updateZoneCount(){
+  document.getElementById('zoneCount').textContent=drawnZones.length;
+}
+
+// ── ADMIN TRACKING ────────────────────────────────────────────────
+function startAdminTracking(){
+  isTracking=true;
+  document.getElementById('trackingStatus').innerHTML='<span style="color:var(--success)">🟢 Tracking active</span>';
+  document.getElementById('trackingDot').style.cssText='background:var(--success);box-shadow:0 0 10px var(--success)';
+  document.getElementById('startTrackBtn').classList.add('tracking');
+  showToast('Tracking Started','Monitoring all field workers','success');
+  refreshAdminWorkerData();
+}
+
+function stopAdminTracking(){
+  isTracking=false;
+  clearInterval(alertInterval); alertInterval=null;
+  clearInterval(backendInterval); backendInterval=null;
+  document.getElementById('trackingStatus').innerHTML='<span style="color:var(--muted)">⏸ Not tracking</span>';
+  document.getElementById('trackingDot').style.cssText='background:var(--muted);box-shadow:none';
+  document.getElementById('startTrackBtn').classList.remove('tracking');
+  showToast('Tracking Stopped','Worker monitoring paused','warn');
+}
+
+function clearAdminMap(){
+  Object.values(workerMarkers).forEach(m=>{
+    adminMap.removeLayer(m);
+    if(m._accCircle) adminMap.removeLayer(m._accCircle);
+  });
+  workerMarkers={};
+  clearAllZones();
+  showToast('Map Cleared','Map has been reset','warn');
+}
+
+async function refreshAdminWorkerData(){
+  const users = await dbGetAll('users');
+  const logs = await dbGetAll('locationLogs');
+  const photos = await dbGetAll('photos');
+
+  // Build latest location per user
+  const latestLoc={};
+  logs.forEach(l=>{ if(!latestLoc[l.userId]||l.timestamp>latestLoc[l.userId].timestamp) latestLoc[l.userId]=l; });
+
+  // Update active workers — include accuracy for circle rendering
+  users.forEach(u=>{
+    const loc=latestLoc[u.id];
+    activeWorkers[u.id]={
+      name:u.name, id:u.id,
+      lat:loc?loc.latitude:null, lng:loc?loc.longitude:null,
+      accuracy:loc?loc.accuracy:null,
+      status:loc?loc.status:'unknown',
+      lastUpdate:loc?loc.timestamp:null,
+      photoStatus:u.photoStatus
+    };
+  });
+
+  // Update map markers — always show ALL workers with location, regardless of zone status
+  Object.entries(activeWorkers).forEach(([uid,w])=>{
+    if(!w.lat||!w.lng) return; // skip only if no GPS fix yet
+
+    const isIn  = w.status==='inside';
+    const isOut = w.status==='outside';
+    // Color: green=inside, red=outside, yellow=unknown/no zones
+    const color = isIn?'#00e676': isOut?'#ff4b6e':'#ffab40';
+    const glow  = isIn?'rgba(0,230,118,.7)': isOut?'rgba(255,75,110,.7)':'rgba(255,171,64,.7)';
+    const label = isIn?'INSIDE': isOut?'OUTSIDE':'NO ZONE';
+    const now   = w.lastUpdate ? new Date(w.lastUpdate).toLocaleTimeString() : '—';
+
+    // Rich icon with name label and pulsing ring for outside workers
+    const pulseRing = isOut
+      ? `<div style="position:absolute;inset:-6px;border-radius:50%;border:2px solid #ff4b6e;animation:pulse 1.2s infinite;opacity:.6"></div>`
+      : '';
+
+    const icon = L.divIcon({
+      className:'',
+      html:`<div style="position:relative;display:flex;flex-direction:column;align-items:center">
+        ${pulseRing}
+        <div style="
+          width:40px;height:40px;border-radius:50%;
+          background:${color};border:2.5px solid #fff;
+          display:flex;align-items:center;justify-content:center;
+          font-size:18px;box-shadow:0 0 16px ${glow};
+          position:relative;z-index:1;
+        ">👷</div>
+        <div style="
+          background:rgba(10,12,16,.85);border:1px solid ${color};
+          border-radius:4px;padding:2px 6px;margin-top:3px;
+          font-family:monospace;font-size:10px;color:${color};
+          white-space:nowrap;font-weight:700;letter-spacing:.04em;
+        ">${w.name}</div>
+        <div style="
+          background:${color};border-radius:3px;padding:1px 5px;
+          font-family:monospace;font-size:9px;color:#000;font-weight:700;
+          white-space:nowrap;margin-top:1px;
+        ">${label}</div>
+      </div>`,
+      iconSize:[80,70], iconAnchor:[40,40]
+    });
+
+    // Popup with full live info
+    const popupHtml=`
+      <div style="font-family:'Space Mono',monospace;min-width:200px">
+        <div style="font-size:14px;font-weight:700;margin-bottom:6px">👷 ${w.name}</div>
+        <div style="font-size:11px;margin-bottom:4px">
+          Status: <span style="color:${color};font-weight:700">${label}</span>
+        </div>
+        <div style="font-size:10px;color:#5a6480;line-height:1.8">
+          📍 Lat: ${w.lat.toFixed(6)}<br>
+          📍 Lng: ${w.lng.toFixed(6)}<br>
+          🕐 ${now}<br>
+          📸 Photo: <span style="color:${w.photoStatus==='approved'?'#00e676':w.photoStatus==='rejected'?'#ff4b6e':'#ffab40'}">${(w.photoStatus||'none').toUpperCase()}</span>
+        </div>
+      </div>`;
+
+    if(workerMarkers[uid]){
+      workerMarkers[uid].setLatLng([w.lat, w.lng]);
+      workerMarkers[uid].setIcon(icon);
+      // Always update popup content so coords refresh
+      workerMarkers[uid].getPopup()?.setContent(popupHtml);
+    } else {
+      workerMarkers[uid] = L.marker([w.lat, w.lng],{icon})
+        .addTo(adminMap)
+        .bindPopup(popupHtml, {maxWidth:240});
+    }
+
+    // Draw/update accuracy circle (stored on marker object)
+    if(w.accuracy){
+      if(workerMarkers[uid]._accCircle){
+        workerMarkers[uid]._accCircle.setLatLng([w.lat,w.lng]).setRadius(w.accuracy);
+      } else {
+        workerMarkers[uid]._accCircle = L.circle([w.lat,w.lng],{
+          radius: w.accuracy, color:color, fillColor:color,
+          fillOpacity:.06, weight:1, dashArray:'4,3'
+        }).addTo(adminMap);
+        workerMarkers[uid]._accCircle.bringToBack();
+      }
+    }
+  });
+
+  updateWorkerList();
+  updateCounters();
+  renderPhotoList(photos, users);
+
+  // Alerts for outside workers (every 1 min if tracking)
+  if(isTracking) checkAndAlert();
+}
+
+function updateWorkerList(){
+  const el=document.getElementById('workerList');
+  const workers=Object.values(activeWorkers);
+  document.getElementById('activeCount').textContent=workers.length;
+  if(!workers.length){ el.innerHTML='<div class="empty-state"><div class="es-icon">👷</div>No workers active yet.</div>'; return; }
+  el.innerHTML=workers.map(w=>`
+    <div class="worker-card">
+      <div class="worker-card-header">
+        <div class="worker-avatar"><div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:18px">👷</div></div>
+        <div class="worker-info">
+          <div class="worker-name">${w.name}</div>
+          <div class="worker-status ${w.status}">
+            ${w.status==='inside'?'✅ Inside Zone':w.status==='outside'?'⚠️ Outside Zone':'⏳ Waiting'}
+          </div>
+        </div>
+        <div class="status-dot ${w.status==='inside'?'dot-green':w.status==='outside'?'dot-red':'dot-yellow'}"></div>
+      </div>
+      <div class="worker-coords">
+        ${w.lat?`📍 ${w.lat.toFixed(5)}, ${w.lng.toFixed(5)}`:'No location yet'}
+        ${w.lastUpdate?`· ${new Date(w.lastUpdate).toLocaleTimeString()}`:''}
+      </div>
+      <div style="margin-top:6px"><span class="badge badge-${w.photoStatus}">${w.photoStatus?.toUpperCase()||'NO PHOTO'}</span></div>
+    </div>`).join('');
+}
+
+function updateCounters(){
+  const ws=Object.values(activeWorkers);
+  document.getElementById('chipTotal').textContent=ws.length;
+  document.getElementById('chipInside').textContent=ws.filter(w=>w.status==='inside').length;
+  document.getElementById('chipOutside').textContent=ws.filter(w=>w.status==='outside').length;
+  document.getElementById('chipPending').textContent=ws.filter(w=>w.photoStatus==='pending').length;
+}
+
+let lastAlertTime={};
+async function checkAndAlert(){
+  const now=Date.now();
+  for(const [uid,w] of Object.entries(activeWorkers)){
+    if(w.status==='outside'){
+      if(!lastAlertTime[uid]||now-lastAlertTime[uid]>=60000){
+        lastAlertTime[uid]=now;
+        const alert={userId:uid, message:`⚠️ ${w.name} is OUTSIDE the zone`, timestamp:new Date().toISOString()};
+        await dbAdd('alerts',alert);
+        showToast('⚠️ Alert',`${w.name} is outside the zone`,'danger',8000);
+        renderAlerts();
+      }
+    }
+  }
+}
+
+async function renderAlerts(){
+  const alerts=await dbGetAll('alerts');
+  const el=document.getElementById('alertsList');
+  if(!alerts.length){ el.innerHTML='<div class="empty-state"><div class="es-icon">🔔</div>No alerts yet.</div>'; return; }
+  el.innerHTML=[...alerts].reverse().slice(0,50).map(a=>`
+    <div class="alert-item ${a.message.includes('OUTSIDE')?'':'inside-alert'}">
+      <div class="alert-msg">${a.message}</div>
+      <div class="alert-ts">${new Date(a.timestamp).toLocaleString()}</div>
+    </div>`).join('');
+}
+
+function renderPhotoList(photos, users){
+  const el=document.getElementById('photoList');
+  if(!photos.length){ el.innerHTML='<div class="empty-state"><div class="es-icon">📷</div>No photos submitted yet.</div>'; return; }
+  const pending=photos.filter(p=>p.status==='pending');
+  const rest=photos.filter(p=>p.status!=='pending');
+  const sorted=[...pending,...rest].reverse().slice(0,20);
+  el.innerHTML=sorted.map(p=>{
+    const user=users.find(u=>u.id===p.userId)||{name:'Unknown'};
+    return `<div class="photo-card">
+      <div class="photo-img-wrap"><img src="${p.imageData}" alt="photo" loading="lazy"></div>
+      <div class="photo-meta">
+        <div class="photo-worker">👷 ${user.name}</div>
+        <div style="margin-bottom:4px"><span class="badge badge-${p.status}">${p.status.toUpperCase()}</span></div>
+        <div class="photo-ts">📅 ${new Date(p.timestamp).toLocaleString()}</div>
+        <div class="photo-coords">📍 ${p.latitude?.toFixed(5)||'—'}, ${p.longitude?.toFixed(5)||'—'}</div>
+        ${p.status==='pending'?`<div class="photo-actions">
+          <button class="approve-btn" onclick="approvePhoto(${p.id},'${p.userId}')">✅ Approve</button>
+          <button class="reject-btn" onclick="rejectPhoto(${p.id},'${p.userId}')">✕ Reject</button>
+        </div>`:''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function approvePhoto(photoId, userId){
+  const photo=await dbGet('photos',photoId);
+  if(photo){ photo.status='approved'; await dbPut('photos',photo); }
+  const user=await dbGet('users',userId);
+  if(user){ user.photoStatus='approved'; await dbPut('users',user); }
+  showToast('Photo Approved','Worker tracking is now active','success');
+  refreshAdminWorkerData();
+}
+
+async function rejectPhoto(photoId, userId){
+  const photo=await dbGet('photos',photoId);
+  if(photo){ photo.status='rejected'; await dbPut('photos',photo); }
+  const user=await dbGet('users',userId);
+  if(user){ user.photoStatus='rejected'; await dbPut('users',user); }
+  showToast('Photo Rejected','Photo has been rejected','warn');
+  refreshAdminWorkerData();
+}
+
+// ── POINT-IN-POLYGON ─────────────────────────────────────────────
+function pointInPolygon(lat, lng, polygon){
+  // Ray-casting algorithm
+  let inside=false;
+  for(let i=0,j=polygon.length-1; i<polygon.length; j=i++){
+    const xi=polygon[i][0], yi=polygon[i][1];
+    const xj=polygon[j][0], yj=polygon[j][1];
+    const intersect=((yi>lng)!==(yj>lng))&&(lat<(xj-xi)*(lng-yi)/(yj-yi)+xi);
+    if(intersect) inside=!inside;
+  }
+  return inside;
+}
+
+function isWorkerInsideAnyZone(lat, lng){
+  for(const zone of drawnZones){
+    if(pointInPolygon(lat,lng,zone.coordinates)) return true;
+  }
+  return false;
+}
+
+// ── WORKER DASHBOARD ─────────────────────────────────────────────
+async function initWorkerDashboard(){
+  document.getElementById('wkNameDisplay').textContent=currentUser.name;
+  document.getElementById('wkIdBadge').textContent='ID: '+currentUser.id;
+
+  // Init map
+  await new Promise(r=>setTimeout(r,100));
+  workerMap = L.map('workerMap').setView([28.6139,77.2090],15);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(workerMap);
+  document.getElementById('workerMap').style.filter='invert(90%) hue-rotate(180deg)';
+
+  // Check photo status periodically
+  setInterval(checkWorkerPhotoStatus, 5000);
+  checkWorkerPhotoStatus();
+
+  // Start location tracking
+  startWorkerTracking();
+
+  // Alert check every 1 min
+  workerAlertInterval=setInterval(checkWorkerOutsideAlert, 60000);
+
+  // Log welcome
+  addWorkerLog('✅ Session started. Camera and location needed.');
+
+  showToast('Welcome '+currentUser.name,'Please capture a photo to begin','info');
+}
+
+async function checkWorkerPhotoStatus(){
+  const user=await dbGet('users',currentUser.id);
+  if(!user) return;
+  const statusCard=document.getElementById('photoStatusCard');
+  const statusInfo=document.getElementById('photoStatusInfo');
+  statusCard.style.display='block';
+  if(user.photoStatus==='approved'){
+    statusInfo.innerHTML='<span style="color:var(--success)">✅ Photo approved — tracking is active!</span>';
+    workerApproved=true;
+    document.getElementById('cameraCard').style.display='none';
+  } else if(user.photoStatus==='rejected'){
+    statusInfo.innerHTML='<span style="color:var(--danger)">✕ Photo rejected. Please re-capture.</span>';
+    workerApproved=false;
+    document.getElementById('cameraCard').style.display='block';
+  } else {
+    statusInfo.innerHTML='<span style="color:var(--warn)">⏳ Waiting for admin approval…</span>';
+  }
+}
+
+// Worker location tracking
+function startWorkerTracking(){
+  if(!navigator.geolocation){ showToast('Error','Geolocation not supported','danger'); return; }
+  addWorkerLog('📍 Requesting location permission…');
+  workerWatchId = navigator.geolocation.watchPosition(
+    pos=>{ onWorkerPosition(pos); },
+    err=>{ addWorkerLog('❌ Location error: '+err.message); showToast('Location Error',err.message,'danger'); },
+    { enableHighAccuracy:true, timeout:10000, maximumAge:1000 }
+  );
+}
+
+let lastLocSave=0, lastBackendUpdate=0;
+async function onWorkerPosition(pos){
+  const {latitude:lat, longitude:lng, accuracy} = pos.coords;
+  workerLat=lat; workerLng=lng;
+  const now=Date.now();
+
+  // Update UI on every GPS callback (~1s)
+  document.getElementById('wkLat').textContent=lat.toFixed(6);
+  document.getElementById('wkLng').textContent=lng.toFixed(6);
+  document.getElementById('wkAcc').textContent='+-'+accuracy.toFixed(0)+'m';
+  document.getElementById('wkTime').textContent=new Date().toLocaleTimeString();
+
+  // Always check zone status on every position update
+  const zones=await dbGetAll('zones');
+  let insideAny=false;
+  for(const z of zones){ if(pointInPolygon(lat,lng,z.coordinates)){ insideAny=true; break; } }
+  const status = zones.length>0 ? (insideAny?'inside':'outside') : 'unknown';
+
+  // Update zone status badge immediately
+  const badge=document.getElementById('wkZoneStatus');
+  if(status==='inside'){
+    badge.className='zone-status-badge inside';
+    badge.textContent='You are INSIDE the designated zone';
+  } else if(status==='outside'){
+    badge.className='zone-status-badge outside';
+    badge.textContent='You are OUTSIDE the zone! Please return.';
+  } else {
+    badge.className='zone-status-badge unknown';
+    badge.textContent='No zones defined by admin yet';
+  }
+
+  // Update worker own map with color-coded marker
+  if(workerMap){
+    const color = status==='inside'?'#00e676': status==='outside'?'#ff4b6e':'#00e5ff';
+    const glow  = status==='inside'?'rgba(0,230,118,.6)': status==='outside'?'rgba(255,75,110,.6)':'rgba(0,229,255,.6)';
+    const icon=L.divIcon({
+      className:'',
+      html:'<div style="width:32px;height:32px;background:'+color+';border:2.5px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 0 16px '+glow+'">'+String.fromCodePoint(0x1F477)+'</div>',
+      iconSize:[32,32], iconAnchor:[16,16]
+    });
+    if(workerMarker){ workerMarker.setLatLng([lat,lng]); workerMarker.setIcon(icon); }
+    else { workerMarker=L.marker([lat,lng],{icon}).addTo(workerMap).bindPopup(currentUser.name); }
+    workerMap.setView([lat,lng],16);
+  }
+
+  // Save to IndexedDB every 1s so admin map refreshes quickly
+  if(now-lastLocSave>1000){
+    lastLocSave=now;
+    await dbAdd('locationLogs',{
+      userId:currentUser.id,
+      latitude:lat, longitude:lng,
+      accuracy, status,
+      timestamp:new Date().toISOString()
+    });
+  }
+
+  // Backend sync log every 2 min when inside zone
+  if(insideAny && now-lastBackendUpdate>120000){
+    lastBackendUpdate=now;
+    addWorkerLog('Backend sync -- inside zone @ '+new Date().toLocaleTimeString());
+  }
+}
+
+async function checkWorkerOutsideAlert(){
+  if(!workerLat||!workerLng) return;
+  const zones=await dbGetAll('zones');
+  if(!zones.length) return;
+  const inside=zones.some(z=>pointInPolygon(workerLat,workerLng,z.coordinates));
+  if(!inside){
+    document.getElementById('wkAlertBanner').classList.add('show');
+    showToast('⚠️ Zone Alert','You are outside the designated zone!','danger',10000);
+    addWorkerLog('⚠️ ALERT: You are outside the zone!');
+    // Save alert
+    await dbAdd('alerts',{ userId:currentUser.id, message:`⚠️ ${currentUser.name} is OUTSIDE the zone`, timestamp:new Date().toISOString() });
+    setTimeout(()=>document.getElementById('wkAlertBanner').classList.remove('show'),15000);
+  }
+}
+
+function addWorkerLog(msg){
+  const el=document.getElementById('wkLog');
+  const time=new Date().toLocaleTimeString();
+  el.innerHTML+=`<div style="padding:2px 0;border-bottom:1px solid var(--border)">[${time}] ${msg}</div>`;
+  el.scrollTop=el.scrollHeight;
+}
+
+// ── CAMERA ───────────────────────────────────────────────────────
+async function openCamera(){
+  try{
+    workerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    const vid=document.getElementById('cameraPreview');
+    vid.srcObject=workerStream;
+    vid.style.display='block';
+    document.getElementById('shootBtn').style.display='block';
+    document.getElementById('capturedPreview').style.display='none';
+    document.getElementById('sendPhotoBtn').style.display='none';
+    addWorkerLog('📷 Camera opened');
+  } catch(e){
+    showToast('Camera Error',e.message,'danger');
+    addWorkerLog('❌ Camera error: '+e.message);
+  }
+}
+
+function capturePhoto(){
+  const vid=document.getElementById('cameraPreview');
+  const canvas=document.getElementById('captureCanvas');
+  canvas.width=vid.videoWidth||640;
+  canvas.height=vid.videoHeight||480;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(vid,0,0);
+  // Add timestamp overlay
+  const ts=new Date().toLocaleString();
+  ctx.fillStyle='rgba(0,0,0,.55)';
+  ctx.fillRect(0,canvas.height-36,canvas.width,36);
+  ctx.fillStyle='#fff';
+  ctx.font='13px monospace';
+  ctx.fillText(`📍 ${workerLat?.toFixed(4)||'—'}, ${workerLng?.toFixed(4)||'—'}  ·  ${ts}`,10,canvas.height-12);
+  capturedImageData=canvas.toDataURL('image/jpeg',0.7);
+  // Show preview
+  const preview=document.getElementById('capturedPreview');
+  preview.src=capturedImageData;
+  preview.style.display='block';
+  document.getElementById('sendPhotoBtn').style.display='block';
+  // Stop camera
+  workerStream.getTracks().forEach(t=>t.stop()); workerStream=null;
+  vid.style.display='none';
+  document.getElementById('shootBtn').style.display='none';
+  addWorkerLog('📸 Photo captured');
+}
+
+async function sendPhotoToAdmin(){
+  if(!capturedImageData){ showToast('No Photo','Please capture a photo first','warn'); return; }
+  const photo={
+    userId:currentUser.id,
+    imageData:capturedImageData,
+    timestamp:new Date().toISOString(),
+    latitude:workerLat, longitude:workerLng,
+    status:'pending'
+  };
+  await dbAdd('photos',photo);
+  showToast('Photo Sent','Your photo has been sent for admin approval','success');
+  addWorkerLog('📤 Photo sent to admin — awaiting approval');
+  document.getElementById('sendPhotoBtn').style.display='none';
+  document.getElementById('photoStatusCard').style.display='block';
+  document.getElementById('photoStatusInfo').innerHTML='<span style="color:var(--warn)">⏳ Waiting for admin approval…</span>';
+}
+
+// ── CLEAR DATA (ADMIN ONLY) ──────────────────────────────────────
+let pendingClearTarget = null;
+
+const CLEAR_CONFIG = {
+  all: {
+    icon: '☢️',
+    title: 'Clear ALL Data',
+    body: 'This will permanently delete every record in the database. Workers will need to re-register.',
+    items: [
+      { label: 'All Zones', icon: '📍' },
+      { label: 'All Workers / Users', icon: '👷' },
+      { label: 'All Location Logs', icon: '🗺' },
+      { label: 'All Alerts', icon: '🔔' },
+      { label: 'All Photos', icon: '📷' },
+    ],
+    confirmLabel: '🗑 Wipe Everything',
+  },
+  workers: {
+    icon: '👷',
+    title: 'Clear Workers',
+    body: 'All worker profiles and their location logs will be removed.',
+    items: [
+      { label: 'All Users / Workers', icon: '👷' },
+      { label: 'All Location Logs', icon: '🗺' },
+    ],
+    confirmLabel: '🗑 Clear Workers',
+  },
+  photos: {
+    icon: '📷',
+    title: 'Clear Photos',
+    body: 'All submitted photos will be permanently deleted.',
+    items: [{ label: 'All Photos', icon: '📷' }],
+    confirmLabel: '🗑 Clear Photos',
+  },
+  alerts: {
+    icon: '🔔',
+    title: 'Clear Alerts',
+    body: 'All alert history will be removed.',
+    items: [{ label: 'All Alerts', icon: '🔔' }],
+    confirmLabel: '🗑 Clear Alerts',
+  },
+  logs: {
+    icon: '🗺',
+    title: 'Clear Location Logs',
+    body: 'All location history will be removed.',
+    items: [{ label: 'All Location Logs', icon: '🗺' }],
+    confirmLabel: '🗑 Clear Logs',
+  },
+};
+
+function confirmClear(target) {
+  pendingClearTarget = target;
+  const cfg = CLEAR_CONFIG[target];
+  document.getElementById('modalIcon').textContent = cfg.icon;
+  document.getElementById('modalTitle').textContent = cfg.title;
+  document.getElementById('modalBody').textContent = cfg.body;
+  document.getElementById('modalConfirmBtn').textContent = cfg.confirmLabel;
+  document.getElementById('modalChecklist').innerHTML = cfg.items.map(i =>
+    `<div class="modal-check-item"><span class="ck">✕</span><span>${i.icon} ${i.label}</span></div>`
+  ).join('');
+  document.getElementById('confirmModal').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('confirmModal').classList.remove('show');
+  pendingClearTarget = null;
+}
+
+async function executeClear() {
+  const target = pendingClearTarget;
+  closeModal();
+  if (!target) return;
+
+  if (target === 'all' || target === 'zones') {
+    await dbClear('zones');
+    drawnZones = [];
+    adminZoneLayers.forEach(l => adminMap && adminMap.removeLayer(l.layer));
+    adminZoneLayers = [];
+    if (currentPolyline) { adminMap && adminMap.removeLayer(currentPolyline); currentPolyline = null; }
+    currentPolyPoints = [];
+    isDrawingZone = false;
+    if(adminMap){ document.getElementById('drawZoneBtn').classList.remove('active-zone'); adminMap.getContainer().style.cursor=''; }
+    document.getElementById('drawingHint').classList.remove('show');
+    updateZoneList(); updateZoneCount();
+  }
+  if (target === 'all' || target === 'workers') {
+    await dbClear('users');
+    await dbClear('locationLogs');
+    activeWorkers = {};
+    lastAlertTime = {};
+    Object.values(workerMarkers).forEach(m => {
+      if(adminMap){ adminMap.removeLayer(m); if(m._accCircle) adminMap.removeLayer(m._accCircle); }
+    });
+    workerMarkers = {};
+    updateWorkerList(); updateCounters();
+  }
+  if (target === 'all' || target === 'photos') {
+    await dbClear('photos');
+    // Reset photo status on remaining users
+    const users = await dbGetAll('users');
+    for(const u of users){ u.photoStatus='pending'; await dbPut('users',u); }
+    renderPhotoList([], []);
+  }
+  if (target === 'all' || target === 'alerts') {
+    await dbClear('alerts');
+    lastAlertTime = {};
+    renderAlerts();
+  }
+  if (target === 'logs') {
+    await dbClear('locationLogs');
+    // Remove map markers since they have no location data now
+    Object.values(workerMarkers).forEach(m => {
+      if(adminMap){ adminMap.removeLayer(m); if(m._accCircle) adminMap.removeLayer(m._accCircle); }
+    });
+    workerMarkers = {};
+    Object.keys(activeWorkers).forEach(id => {
+      activeWorkers[id].lat=null; activeWorkers[id].lng=null; activeWorkers[id].status='unknown';
+    });
+    updateWorkerList(); updateCounters();
+  }
+
+  showToast('Data Cleared', `${CLEAR_CONFIG[target].title} completed`, 'warn');
+}
+
+// Close modal on backdrop click
+document.getElementById('confirmModal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+// ── INIT ─────────────────────────────────────────────────────────
+initDB().then(()=>{
+  showToast('System Ready','FieldGuard database initialized','info',2500);
+}).catch(e=>{
+  console.error('DB Init error:',e);
+  showToast('DB Error','Could not initialize database','danger');
+});
+
+
+</script>
+</body>
+</html>
